@@ -325,7 +325,7 @@ export class Renderer {
     };
     
     // Usage example
-    //(async () => {
+    (async () => {
     //  try {
         // Load an image from file system for demonstration purposes
         //const filePath = path.resolve(__dirname, 'image.jpg');
@@ -355,7 +355,7 @@ export class Renderer {
       //} catch (error) {
       //  console.error('Error uploading image:', error);
      //}
-    //})();
+    })();
  
     
 
