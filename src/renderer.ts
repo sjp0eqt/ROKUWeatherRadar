@@ -325,37 +325,37 @@ export class Renderer {
     };
     
     // Usage example
-    (async () => {
-      try {
+    //(async () => {
+    //  try {
         // Load an image from file system for demonstration purposes
         //const filePath = path.resolve(__dirname, 'image.jpg');
         //const imageBuffer = fs.readFileSync(filePath); // Replace with your actual buffer
-        const imageBuffer = buffer
+        //const imageBuffer = buffer
     
         
         // AWS S3 bucket parameters
-        const bucketName = 'radarimagesbucket';
-        const region = 'us-east-2'; // e.g., 'us-west-1'
-        const key = 'images/steve.jpg';
-        const contentType = 'image/jpeg'; // Adjust for your image type
-        const accessKeyId = 'AKIAVWABJNEWFGIQBZNZ';
-        const secretAccessKey = 'PWtncq/HzLGBJotpJDn8C1i080t+YoxAZoO2d9Vl';
+        //const bucketName = 'radarimagesbucket';
+        //const region = 'us-east-2'; // e.g., 'us-west-1'
+        //const key = 'images/steve.jpg';
+        //const contentType = 'image/jpeg'; // Adjust for your image type
+        //const accessKeyId = 'AKIAVWABJNEWFGIQBZNZ';
+        //const secretAccessKey = 'PWtncq/HzLGBJotpJDn8C1i080t+YoxAZoO2d9Vl';
     
         // Call the function to upload the image buffer
-        await uploadImageToS3WithoutSDK({
-          bucketName,
-          region,
-          key,
-          buffer: imageBuffer,
-          contentType,
-          accessKeyId,
-          secretAccessKey,
-        });
-        console.log('Image uploaded successfully.');
-      } catch (error) {
-        console.error('Error uploading image:', error);
-      }
-    })();
+        //await uploadImageToS3WithoutSDK({
+        //  bucketName,
+        //  region,
+        //  key,
+        //  buffer: imageBuffer,
+        //  contentType,
+        //  accessKeyId,
+        //  secretAccessKey,
+        //});
+        //console.log('Image uploaded successfully.');
+      //} catch (error) {
+      //  console.error('Error uploading image:', error);
+     //}
+    //})();
  
     
 
