@@ -222,7 +222,7 @@ export class Renderer {
     // Capture screenshot as JPEG binary buffer
     // Format: JPEG (lossy compression, smaller file size)
     // Encoding: binary (raw bytes, not base64)
-    const screenshotOptions = Object.assign({}, options, { type: 'jpeg', encoding: 'binary' });
+    const screenshotOptions = Object.assign({}, options, { type: 'jpeg' as const, encoding: 'binary' as const });
     const buffer = await page.screenshot(screenshotOptions) as Buffer;
 
     // Clean up page resources
