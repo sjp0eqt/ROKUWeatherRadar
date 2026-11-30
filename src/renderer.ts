@@ -250,8 +250,7 @@ export class Renderer {
   async spritesheetScreenshot(
     url: string,
     dimensions: ViewportDimensions,
-    frameCount: number = 6,
-    frameDelay: number = 500): Promise<Buffer> {
+    frameCount: number = 6): Promise<Buffer> {
 
     // Create new page in browser context - reused for all frame captures
     // Efficiency: Creating/destroying multiple pages is expensive
@@ -273,12 +272,13 @@ export class Renderer {
       const frames: Buffer[] = [];
 
       // Capture frameCount (default 6) sequential frames
-      // Delay between frames allows rainviewer animation to progress (new radar data loads)
+      // The HTML page cycles through 6 radar frames, loading a new one every 2 seconds
+      // We capture at intervals that align with frame transitions
       for (let i = 0; i < frameCount; i++) {
-        // Wait frameDelay milliseconds (default 500ms) before next capture
-        // This allows time for rainviewer layer animation/update between frames
-        // On first frame, wait longer (3 seconds) to allow map tiles to fully load
-        const delay = i === 0 ? 3000 : frameDelay;
+        // Wait for frame to load and render
+        // First frame: wait 3 seconds for base map + first radar frame
+        // Subsequent frames: wait 2 seconds (the interval the HTML uses to load frames)
+        const delay = i === 0 ? 3000 : 2000;
         await new Promise(resolve => setTimeout(resolve, delay));
 
         // Capture screenshot as JPEG binary buffer

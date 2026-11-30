@@ -44,84 +44,128 @@
 
         // ===== Rainviewer Data =====
         var apiData = {};
-        var radarLayer = null;
+        var radarLayers = {};
+        var currentFrameIndex = 0;
+        var currentLayer = null;
 
         // Fetch Rainviewer API
         var apiRequest = new XMLHttpRequest();
         apiRequest.open("GET", "https://api.rainviewer.com/public/weather-maps.json", true);
         apiRequest.onload = function(e) {
             apiData = JSON.parse(apiRequest.response);
-            addRadar();
+            startAnimation();
         };
         apiRequest.send();
 
-        // ===== Add Radar Overlay =====
-        function addRadar() {
-            if (!apiData || !apiData.radar) {
-                // No radar data, signal ready with just base map
-                setTimeout(() => {
-                    document.documentElement.setAttribute('data-page-ready', 'true');
-                }, 2000);
-                return;
+        // ===== Add Radar Layer =====
+        function addRadarLayer(frameIndex) {
+            if (!apiData || !apiData.radar) return;
+
+            // Get frames (nowcast + past combined)
+            var frames = [];
+            if (apiData.radar.nowcast) {
+                frames = frames.concat(apiData.radar.nowcast);
+            }
+            if (apiData.radar.past) {
+                frames = frames.concat(apiData.radar.past);
             }
 
-            // Use nowcast if available, otherwise use past
-            var frames = (apiData.radar.nowcast && apiData.radar.nowcast.length > 0)
-                ? apiData.radar.nowcast
-                : (apiData.radar.past || []);
+            if (frames.length === 0) return;
 
-            if (frames.length === 0) {
-                // No frames available
-                setTimeout(() => {
-                    document.documentElement.setAttribute('data-page-ready', 'true');
-                }, 2000);
-                return;
+            // Skip most recent (index 0), use index 2+
+            // For spritesheet: use frames 2, 3, 4, 5, 6, 7
+            var actualIndex = frameIndex + 2;
+            if (actualIndex >= frames.length) {
+                actualIndex = frames.length - 1;
             }
 
-            // Use second or third most recent frame (not index 0, which may be empty/incomplete)
-            // Try index 1, fallback to index 2 or 0
-            var frameIndex = Math.min(2, frames.length - 1);  // Use index 2 if available, else 1, else 0
-            var frame = frames[frameIndex];
+            var frame = frames[actualIndex];
+
+            // Create unique key for this frame
+            var frameKey = frame.path;
+
+            // If layer already exists, just show it
+            if (radarLayers[frameKey]) {
+                // Hide previous layer
+                if (currentLayer && radarLayers[currentLayer]) {
+                    map.removeLayer(radarLayers[currentLayer]);
+                }
+                // Show new layer
+                map.addLayer(radarLayers[frameKey]);
+                currentLayer = frameKey;
+                return;
+            }
 
             // ===== CORRECT TILE URL FORMAT =====
-            // Format: host + path + tileSize + /{z}/{x}/{y}/ + colorScheme + / + smooth_snow + .png
             var tileUrl = apiData.host + frame.path + '/256/{z}/{x}/{y}/' + colorScheme + '/1_0.png';
 
             // Create tile layer
-            radarLayer = new L.TileLayer(tileUrl, {
+            var newLayer = new L.TileLayer(tileUrl, {
                 tileSize: 256,
-                opacity: 0.01,  // Start transparent
+                opacity: 0.01,
                 zIndex: frame.time
             });
 
-            // Track loading
+            // Store in map
+            radarLayers[frameKey] = newLayer;
+
+            // Hide previous layer
+            if (currentLayer && radarLayers[currentLayer]) {
+                map.removeLayer(radarLayers[currentLayer]);
+            }
+
+            // Add and show new layer
+            map.addLayer(newLayer);
+            currentLayer = frameKey;
+
+            // Fade in when loaded
             var tilesLoading = 0;
             var tilesLoaded = 0;
 
-            radarLayer.on('loading', function() {
+            newLayer.on('loading', function() {
                 tilesLoading++;
             });
 
-            radarLayer.on('load', function() {
+            newLayer.on('load', function() {
                 tilesLoaded++;
-                // When tiles finish loading, set to full opacity
-                if (tilesLoading <= tilesLoaded && radarLayer) {
-                    radarLayer.setOpacity(1.0);
-                    // Signal ready after small delay
-                    setTimeout(() => {
-                        document.documentElement.setAttribute('data-page-ready', 'true');
-                    }, 500);
+                if (tilesLoading <= tilesLoaded) {
+                    newLayer.setOpacity(1.0);
                 }
             });
 
-            // Add to map
-            map.addLayer(radarLayer);
-
-            // Fallback: signal ready after 15 seconds if tiles haven't loaded
-            setTimeout(() => {
-                if (radarLayer) {
-                    radarLayer.setOpacity(1.0);
+            // Fallback opacity after delay
+            setTimeout(function() {
+                if (newLayer) {
+                    newLayer.setOpacity(1.0);
                 }
+            }, 3000);
+        }
+
+        // ===== Animation Control =====
+        var animationFrameCount = 6;
+        var frameLoadTime = 2000;  // 2 seconds per frame
+        var frameLoadTimer = null;
+
+        function startAnimation() {
+            currentFrameIndex = 0;
+            addRadarLayer(currentFrameIndex);
+
+            // Load frames at intervals
+            frameLoadTimer = setInterval(function() {
+                currentFrameIndex++;
+                if (currentFrameIndex < animationFrameCount) {
+                    addRadarLayer(currentFrameIndex);
+                } else {
+                    // All 6 frames loaded, signal ready
+                    clearInterval(frameLoadTimer);
+                    setTimeout(function() {
+                        document.documentElement.setAttribute('data-page-ready', 'true');
+                    }, 1000);
+                }
+            }, frameLoadTime);
+
+            // Fallback: signal ready after 15 seconds
+            setTimeout(function() {
                 document.documentElement.setAttribute('data-page-ready', 'true');
             }, 15000);
         }
