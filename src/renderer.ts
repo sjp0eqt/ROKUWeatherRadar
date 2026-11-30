@@ -277,7 +277,9 @@ export class Renderer {
       for (let i = 0; i < frameCount; i++) {
         // Wait frameDelay milliseconds (default 500ms) before next capture
         // This allows time for rainviewer layer animation/update between frames
-        await new Promise(resolve => setTimeout(resolve, frameDelay));
+        // On first frame, wait longer (3 seconds) to allow map tiles to fully load
+        const delay = i === 0 ? 3000 : frameDelay;
+        await new Promise(resolve => setTimeout(resolve, delay));
 
         // Capture screenshot as JPEG binary buffer
         const frame = await page.screenshot({
