@@ -98,12 +98,17 @@
         }
 
         // ===== Show Specific Frame =====
-        function showFrame(frameIndex) {
+        function showFrame(frameIndexParam) {
+            // Capture frameIndex to avoid closure issues
+            // This ensures callbacks use the correct frame number
+            var capturedFrameIndex = frameIndexParam;
+
             // Mark as not ready - will be set to ready when tiles load
             window.spriteFrameState.isReady = false;
+            window.spriteFrameState.frameIndex = capturedFrameIndex + 1;
 
             // Skip frame 0 (empty most recent), use frames 1-6
-            var actualIndex = frameIndex + 1;
+            var actualIndex = capturedFrameIndex + 1;
             if (actualIndex >= allFrames.length) {
                 actualIndex = allFrames.length - 1;
             }
@@ -127,34 +132,34 @@
                     zIndex: frame.time
                 });
 
-                // Track tile loading
-                var tileCount = 0;
-                var tilesLoaded = 0;
+                // Create closure to capture correct frame index and layer
+                (function(layerToSetup, frameNum) {
+                    var tilesLoaded = 0;
 
-                // Listen for tiles loading
-                newLayer.on('loading', function() {
-                    tileCount = 0;
-                    tilesLoaded = 0;
-                });
+                    // Listen for tiles loading
+                    layerToSetup.on('loading', function() {
+                        tilesLoaded = 0;
+                    });
 
-                newLayer.on('tileload', function() {
-                    tilesLoaded++;
-                    // After at least 4 tiles load, mark frame as ready
-                    if (tilesLoaded >= 4 && newLayer && map.hasLayer(newLayer)) {
-                        window.spriteFrameState.isReady = true;
-                        newLayer.setOpacity(1.0);
-                        console.log('FRAME_READY_' + (frameIndex + 1));
-                    }
-                });
+                    layerToSetup.on('tileload', function() {
+                        tilesLoaded++;
+                        // After at least 4 tiles load, mark frame as ready
+                        if (tilesLoaded >= 4 && layerToSetup && map.hasLayer(layerToSetup)) {
+                            window.spriteFrameState.isReady = true;
+                            layerToSetup.setOpacity(1.0);
+                            console.log('FRAME_READY_' + frameNum);
+                        }
+                    });
 
-                // Fallback: mark ready after 3 seconds
-                setTimeout(function() {
-                    if (newLayer && map.hasLayer(newLayer)) {
-                        window.spriteFrameState.isReady = true;
-                        newLayer.setOpacity(1.0);
-                        console.log('FRAME_READY_' + (frameIndex + 1));
-                    }
-                }, 3000);
+                    // Fallback: mark ready after 3 seconds
+                    setTimeout(function() {
+                        if (layerToSetup && map.hasLayer(layerToSetup)) {
+                            window.spriteFrameState.isReady = true;
+                            layerToSetup.setOpacity(1.0);
+                            console.log('FRAME_READY_' + frameNum);
+                        }
+                    }, 3000);
+                })(newLayer, capturedFrameIndex + 1);
 
                 radarLayers[frameKey] = newLayer;
             }
@@ -162,10 +167,9 @@
             // Add and show new layer
             map.addLayer(radarLayers[frameKey]);
 
-            // Update state and timestamp
-            window.spriteFrameState.frameIndex = frameIndex + 1;
+            // Update timestamp display with frame number and time
             window.spriteFrameState.frameTime = frame.time;
-            timestampEl.innerHTML = 'Frame ' + (frameIndex + 1) + ': ' + formatTime(frame.time);
+            timestampEl.innerHTML = 'Frame ' + (capturedFrameIndex + 1) + ': ' + formatTime(frame.time);
         }
 
         // ===== Animation Control =====
