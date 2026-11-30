@@ -3,17 +3,14 @@
 <head>
   <!-- ===== Purpose ===== -->
   <!-- ROKU Weather Radar Spritesheet Generator -->
-  <!-- Loads OpenStreetMap tiles centered on specified lat/lon -->
-  <!-- Renders quickly so Puppeteer can capture 6 sequential frames -->
-  <!-- Frames stitched into PNG spritesheet for ROKU animation -->
+  <!-- Displays OpenStreetMap + Rainviewer weather radar overlay -->
+  <!-- Optimized for fast rendering in headless Chrome -->
 
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ROKU Radar Map</title>
 
   <!-- ===== Leaflet.js (OpenStreetMap Library) ===== -->
-  <!-- Lightweight mapping library for displaying OSM tiles -->
-  <!-- Version: 1.9.4 (stable, widely used) -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
@@ -57,98 +54,107 @@
 
   <script>
     // ===== Query Parameter Parser =====
-    // Extract all parameters from URL query string
-    // Provides defaults if parameters not specified
     function parseQueryParams() {
       const params = new URLSearchParams(window.location.search);
-
       return {
-        // Map center latitude (default: New York City)
         lat: parseFloat(params.get('Lat')) || 40.7128,
-
-        // Map center longitude (default: New York City)
         lon: parseFloat(params.get('Lon')) || -74.0060,
-
-        // Zoom level 1-19 (default: 7, shows ~1-2 state region)
         zoom: parseInt(params.get('Zoom')) || 7,
-
-        // Colors parameter (for future rainviewer integration)
         colors: parseInt(params.get('Colors')) || 4,
-
-        // Station/data number (future use)
         stationNumber: params.get('StationNumber') || 'default'
       };
     }
 
-    // ===== Initialize Map =====
-    // Create Leaflet map with OpenStreetMap tiles
-    // Optimized for fast rendering in headless Chrome
+    // ===== Fetch Rainviewer Data =====
+    async function fetchRainviewerData() {
+      try {
+        const response = await fetch('https://api.rainviewer.com/public/weather-maps.json');
+        if (!response.ok) throw new Error('Rainviewer API failed');
+        return await response.json();
+      } catch (error) {
+        console.error('Rainviewer fetch error:', error);
+        return null;
+      }
+    }
+
+    // ===== Initialize Map with Radar =====
     async function initializeMap() {
       const params = parseQueryParams();
       const statusEl = document.getElementById('status');
 
-      statusEl.textContent = `Creating map at ${params.lat}, ${params.lon}, zoom ${params.zoom}...`;
+      statusEl.textContent = `Creating map at ${params.lat}, ${params.lon}...`;
 
-      // Create map centered on specified coordinates
+      // Create map
       const map = L.map('map').setView([params.lat, params.lon], params.zoom);
 
-      // Add OpenStreetMap tiles
-      // Using direct HTTPS CDN for reliability
-      const tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors',
+      // Add OpenStreetMap base layer
+      const baseLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap',
         maxZoom: 19,
-        crossOrigin: 'anonymous',
-        minZoom: 1
+        crossOrigin: 'anonymous'
       });
 
-      // Track tile loading progress
-      let tilesLoaded = false;
-
-      tileLayer.on('loading', () => {
-        statusEl.textContent = 'Loading map tiles...';
+      let baseLayerLoaded = false;
+      baseLayer.on('load', () => {
+        baseLayerLoaded = true;
+        statusEl.textContent = 'Base map loaded. Loading radar...';
       });
+      baseLayer.addTo(map);
 
-      tileLayer.on('load', () => {
-        tilesLoaded = true;
-        statusEl.textContent = 'Map tiles loaded!';
-      });
+      // ===== Fetch and Add Rainviewer Radar =====
+      statusEl.textContent = 'Fetching radar data...';
+      const radarData = await fetchRainviewerData();
 
-      // Add tile layer to map
-      tileLayer.addTo(map);
+      let radarLayerLoaded = false;
+
+      if (radarData && radarData.radar && radarData.radar.nowcast) {
+        const frames = radarData.radar.nowcast;
+
+        if (frames.length > 0) {
+          // Use most recent radar frame
+          const latestFrame = frames[0];
+          const tileUrl = `${latestFrame.path}/{z}/{x}/{y}/8`;
+
+          // Add radar overlay
+          const radarLayer = L.tileLayer(tileUrl, {
+            attribution: '&copy; Rainviewer',
+            maxZoom: 18,
+            crossOrigin: 'anonymous',
+            opacity: 0.7
+          });
+
+          radarLayer.on('load', () => {
+            radarLayerLoaded = true;
+            statusEl.textContent = 'Radar loaded! Ready to capture.';
+          });
+
+          radarLayer.addTo(map);
+        }
+      }
 
       // ===== Page Ready Signal =====
-      // Wait for map tiles to load before signaling Rendertron to capture
-      // Maximum wait time: 10 seconds (tiles should load faster)
+      // Wait for map to be ready
       const startTime = Date.now();
-      const maxWaitTime = 10000;
+      const maxWaitTime = 10000; // 10 seconds max
 
       const readyCheck = setInterval(() => {
         const elapsed = Date.now() - startTime;
-        statusEl.textContent = `Loading tiles... (${Math.round(elapsed / 1000)}s)`;
+        statusEl.textContent = `Loading... (${Math.round(elapsed / 1000)}s)`;
 
-        // Signal ready when: tiles loaded OR max wait time reached
-        if (tilesLoaded || elapsed > maxWaitTime) {
+        // Signal ready when base layer loaded OR timeout
+        if (baseLayerLoaded || elapsed > maxWaitTime) {
           clearInterval(readyCheck);
 
-          // Small delay to ensure rendering complete
           setTimeout(() => {
-            // Trigger map resize (sometimes needed after dynamic content load)
             map.invalidateSize();
-
-            // Signal Rendertron that page is ready to capture
             document.documentElement.setAttribute('data-page-ready', 'true');
-
-            if (tilesLoaded) {
-              statusEl.textContent = 'Ready! Capturing spritesheet...';
-            } else {
-              statusEl.textContent = 'Timeout - capturing anyway...';
-            }
+            statusEl.textContent = 'Ready! Capturing...';
           }, 500);
         }
       }, 100);
     }
 
-    // Start initialization when DOM is ready
+    // Start when DOM ready
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', initializeMap);
     } else {
