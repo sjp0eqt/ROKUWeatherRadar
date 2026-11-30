@@ -199,7 +199,7 @@
                         console.log('PAGE_READY');
                     }, 1000);
                 }
-            }, 2000);  // Queue frame switch every 2 seconds
+            }, 4000);  // Queue frame switch every 4 seconds (must be > 3s timeout below)
 
             // Fallback: signal ready after 40 seconds
             setTimeout(function() {

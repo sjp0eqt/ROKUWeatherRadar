@@ -264,16 +264,12 @@ export class Renderer {
         isMobile: false
       });
 
-      // Navigate to HTML page and wait for network idle
-      // Ensures map tile layer and rainviewer data fully loaded before capture starts
-      await page.goto(url, { timeout: this.config.timeout, waitUntil: 'networkidle0' });
-
       // Array to store JPEG frame buffers before composition
       const frames: Buffer[] = [];
 
-      // Set up console message listener to detect when frames are ready
+      // Set up console message listener BEFORE navigation
+      // This ensures we catch frame-ready messages logged during page.goto()
       // HTML logs "FRAME_READY_1", "FRAME_READY_2", etc. when tiles load
-      // This is event-driven instead of timer-based for reliability
       const readyMessages: string[] = [];
       page.on('console', msg => {
         const text = msg.text();
@@ -281,6 +277,11 @@ export class Renderer {
           readyMessages.push(text);
         }
       });
+
+      // Navigate to HTML page and wait for network idle
+      // Ensures map tile layer and rainviewer data fully loaded before capture starts
+      // Console listener is active during this, so we catch frame-ready messages
+      await page.goto(url, { timeout: this.config.timeout, waitUntil: 'networkidle0' });
 
       // Capture frameCount (default 6) sequential frames
       // Wait for HTML to signal when each frame is ready, then capture
