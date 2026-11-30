@@ -272,13 +272,13 @@ export class Renderer {
       const frames: Buffer[] = [];
 
       // Capture frameCount (default 6) sequential frames
-      // The HTML page cycles through 6 radar frames, loading a new one every 2 seconds
+      // The HTML page cycles through 6 radar frames, loading a new one every 3.5 seconds
       // We capture at intervals that align with frame transitions
       for (let i = 0; i < frameCount; i++) {
         // Wait for frame to load and render
-        // First frame: wait 3 seconds for base map + first radar frame
-        // Subsequent frames: wait 2 seconds (the interval the HTML uses to load frames)
-        const delay = i === 0 ? 3000 : 2000;
+        // First frame: wait 5 seconds for base map + first radar frame to fully load
+        // Subsequent frames: wait 3.5 seconds (the interval the HTML uses to load frames)
+        const delay = i === 0 ? 5000 : 3500;
         await new Promise(resolve => setTimeout(resolve, delay));
 
         // Capture screenshot as JPEG binary buffer

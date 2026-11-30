@@ -60,7 +60,6 @@
         var allFrames = [];
         var radarLayers = {};
         var currentFrameIndex = 0;
-        var currentLayer = null;
         var timestampEl = document.getElementById('timestamp');
 
         // Fetch Rainviewer API
@@ -93,8 +92,8 @@
 
         // ===== Show Specific Frame =====
         function showFrame(frameIndex) {
-            // Ensure index is valid, skip frame 0 (empty), use frames 2+
-            var actualIndex = frameIndex + 2;
+            // Skip frame 0 (empty most recent), use frames 1-6
+            var actualIndex = frameIndex + 1;
             if (actualIndex >= allFrames.length) {
                 actualIndex = allFrames.length - 1;
             }
@@ -102,23 +101,31 @@
             var frame = allFrames[actualIndex];
             var frameKey = frame.path;
 
+            // Remove ALL existing radar layers before adding new one
+            // This ensures only one frame is visible at a time
+            Object.keys(radarLayers).forEach(function(key) {
+                if (radarLayers[key] && map.hasLayer(radarLayers[key])) {
+                    map.removeLayer(radarLayers[key]);
+                }
+            });
+
             // Create layer if doesn't exist
             if (!radarLayers[frameKey]) {
                 var tileUrl = apiData.host + frame.path + '/256/{z}/{x}/{y}/' + colorScheme + '/1_0.png';
                 var newLayer = new L.TileLayer(tileUrl, {
                     tileSize: 256,
-                    opacity: 0.01,
+                    opacity: 0.1,
                     zIndex: frame.time
                 });
 
-                // Fade in when loaded
+                // Fade in when tiles load
                 newLayer.on('load', function() {
                     if (newLayer && map.hasLayer(newLayer)) {
                         newLayer.setOpacity(1.0);
                     }
                 });
 
-                // Fallback opacity
+                // Fallback opacity increase after 2.5 seconds
                 setTimeout(function() {
                     if (newLayer && map.hasLayer(newLayer)) {
                         newLayer.setOpacity(1.0);
@@ -128,35 +135,29 @@
                 radarLayers[frameKey] = newLayer;
             }
 
-            // Remove old layer
-            if (currentLayer !== null && radarLayers[currentLayer]) {
-                map.removeLayer(radarLayers[currentLayer]);
-            }
-
             // Add and show new layer
             map.addLayer(radarLayers[frameKey]);
-            currentLayer = frameKey;
 
-            // Update timestamp display
+            // Update timestamp display with frame number and time
             timestampEl.innerHTML = 'Frame ' + (frameIndex + 1) + ': ' + formatTime(frame.time);
         }
 
         // ===== Animation Control =====
         var animationFrameCount = 6;
-        var frameLoadTime = 2500;  // 2.5 seconds per frame
+        var frameLoadTime = 3500;  // 3.5 seconds per frame - gives tiles time to load
         var frameLoadTimer = null;
 
         function startAnimation() {
             currentFrameIndex = 0;
             showFrame(currentFrameIndex);
 
-            // Load frames at intervals
+            // Load frames at intervals, allowing tiles to load between transitions
             frameLoadTimer = setInterval(function() {
                 currentFrameIndex++;
                 if (currentFrameIndex < animationFrameCount) {
                     showFrame(currentFrameIndex);
                 } else {
-                    // All 6 frames loaded, signal ready
+                    // All 6 frames shown, signal ready
                     clearInterval(frameLoadTimer);
                     setTimeout(function() {
                         document.documentElement.setAttribute('data-page-ready', 'true');
@@ -164,10 +165,10 @@
                 }
             }, frameLoadTime);
 
-            // Fallback: signal ready after 20 seconds
+            // Fallback: signal ready after 25 seconds
             setTimeout(function() {
                 document.documentElement.setAttribute('data-page-ready', 'true');
-            }, 20000);
+            }, 25000);
         }
     </script>
 </body>
