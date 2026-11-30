@@ -78,8 +78,10 @@
                 return;
             }
 
-            // Use most recent frame
-            var frame = frames[0];
+            // Use second or third most recent frame (not index 0, which may be empty/incomplete)
+            // Try index 1, fallback to index 2 or 0
+            var frameIndex = Math.min(2, frames.length - 1);  // Use index 2 if available, else 1, else 0
+            var frame = frames[frameIndex];
 
             // ===== CORRECT TILE URL FORMAT =====
             // Format: host + path + tileSize + /{z}/{x}/{y}/ + colorScheme + / + smooth_snow + .png
