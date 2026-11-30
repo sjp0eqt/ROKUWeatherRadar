@@ -62,6 +62,13 @@
         var currentFrameIndex = 0;
         var timestampEl = document.getElementById('timestamp');
 
+        // Global state for renderer to check
+        window.spriteFrameState = {
+            frameIndex: -1,
+            frameTime: 0,
+            isReady: false
+        };
+
         // Fetch Rainviewer API
         var apiRequest = new XMLHttpRequest();
         apiRequest.open("GET", "https://api.rainviewer.com/public/weather-maps.json", true);
@@ -92,6 +99,9 @@
 
         // ===== Show Specific Frame =====
         function showFrame(frameIndex) {
+            // Mark as not ready - will be set to ready when tiles load
+            window.spriteFrameState.isReady = false;
+
             // Skip frame 0 (empty most recent), use frames 1-6
             var actualIndex = frameIndex + 1;
             if (actualIndex >= allFrames.length) {
@@ -102,7 +112,6 @@
             var frameKey = frame.path;
 
             // Remove ALL existing radar layers before adding new one
-            // This ensures only one frame is visible at a time
             Object.keys(radarLayers).forEach(function(key) {
                 if (radarLayers[key] && map.hasLayer(radarLayers[key])) {
                     map.removeLayer(radarLayers[key]);
@@ -118,19 +127,34 @@
                     zIndex: frame.time
                 });
 
-                // Fade in when tiles load
-                newLayer.on('load', function() {
-                    if (newLayer && map.hasLayer(newLayer)) {
+                // Track tile loading
+                var tileCount = 0;
+                var tilesLoaded = 0;
+
+                // Listen for tiles loading
+                newLayer.on('loading', function() {
+                    tileCount = 0;
+                    tilesLoaded = 0;
+                });
+
+                newLayer.on('tileload', function() {
+                    tilesLoaded++;
+                    // After at least 4 tiles load, mark frame as ready
+                    if (tilesLoaded >= 4 && newLayer && map.hasLayer(newLayer)) {
+                        window.spriteFrameState.isReady = true;
                         newLayer.setOpacity(1.0);
+                        console.log('FRAME_READY_' + (frameIndex + 1));
                     }
                 });
 
-                // Fallback opacity increase after 2.5 seconds
+                // Fallback: mark ready after 3 seconds
                 setTimeout(function() {
                     if (newLayer && map.hasLayer(newLayer)) {
+                        window.spriteFrameState.isReady = true;
                         newLayer.setOpacity(1.0);
+                        console.log('FRAME_READY_' + (frameIndex + 1));
                     }
-                }, 2500);
+                }, 3000);
 
                 radarLayers[frameKey] = newLayer;
             }
@@ -138,20 +162,27 @@
             // Add and show new layer
             map.addLayer(radarLayers[frameKey]);
 
-            // Update timestamp display with frame number and time
+            // Update state and timestamp
+            window.spriteFrameState.frameIndex = frameIndex + 1;
+            window.spriteFrameState.frameTime = frame.time;
             timestampEl.innerHTML = 'Frame ' + (frameIndex + 1) + ': ' + formatTime(frame.time);
         }
 
         // ===== Animation Control =====
         var animationFrameCount = 6;
-        var frameLoadTime = 4000;  // 4 seconds per frame - gives tiles time to load
         var frameLoadTimer = null;
+        var animationStarted = false;
 
         function startAnimation() {
+            if (animationStarted) return;
+            animationStarted = true;
+
+            // Show first frame immediately
             currentFrameIndex = 0;
             showFrame(currentFrameIndex);
 
-            // Load frames at intervals, allowing tiles to load between transitions
+            // Queue up remaining frames with delay between each
+            // This allows time for tiles to load
             frameLoadTimer = setInterval(function() {
                 currentFrameIndex++;
                 if (currentFrameIndex < animationFrameCount) {
@@ -161,14 +192,16 @@
                     clearInterval(frameLoadTimer);
                     setTimeout(function() {
                         document.documentElement.setAttribute('data-page-ready', 'true');
+                        console.log('PAGE_READY');
                     }, 1000);
                 }
-            }, frameLoadTime);
+            }, 2000);  // Queue frame switch every 2 seconds
 
-            // Fallback: signal ready after 30 seconds
+            // Fallback: signal ready after 40 seconds
             setTimeout(function() {
                 document.documentElement.setAttribute('data-page-ready', 'true');
-            }, 30000);
+                console.log('PAGE_READY_TIMEOUT');
+            }, 40000);
         }
     </script>
 </body>

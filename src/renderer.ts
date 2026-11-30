@@ -271,15 +271,46 @@ export class Renderer {
       // Array to store JPEG frame buffers before composition
       const frames: Buffer[] = [];
 
+      // Set up console message listener to detect when frames are ready
+      // HTML logs "FRAME_READY_1", "FRAME_READY_2", etc. when tiles load
+      // This is event-driven instead of timer-based for reliability
+      const readyMessages: string[] = [];
+      page.on('console', msg => {
+        const text = msg.text();
+        if (text.startsWith('FRAME_READY_')) {
+          readyMessages.push(text);
+        }
+      });
+
       // Capture frameCount (default 6) sequential frames
-      // The HTML page cycles through 6 radar frames, loading a new one every 4 seconds
-      // We capture at intervals that align with frame transitions
+      // Wait for HTML to signal when each frame is ready, then capture
+      // This is reliable - we don't depend on guessed timings
       for (let i = 0; i < frameCount; i++) {
-        // Wait for frame to load and render
-        // First frame: wait 1 second for tiles to settle after first display
-        // Subsequent frames: wait 4 seconds (the interval the HTML uses to load frames)
-        const delay = i === 0 ? 1000 : 4000;
-        await new Promise(resolve => setTimeout(resolve, delay));
+        const frameNum = i + 1;
+        const readyMessage = `FRAME_READY_${frameNum}`;
+        const timeoutMs = 15000; // 15 second max wait per frame
+        const startTime = Date.now();
+
+        // Poll for frame ready signal (tiles loaded, opacity set to 1.0)
+        // Check every 100ms instead of continuous polling
+        while (Date.now() - startTime < timeoutMs) {
+          if (readyMessages.includes(readyMessage)) {
+            readyMessages.splice(readyMessages.indexOf(readyMessage), 1);
+            break;
+          }
+          await new Promise(resolve => setTimeout(resolve, 100));
+        }
+
+        // Also verify frame state via JavaScript evaluation
+        // Double-check that frame is actually displayed and ready
+        const isReady = await page.evaluate((num) => {
+          return (window as any).spriteFrameState?.frameIndex === num &&
+                 (window as any).spriteFrameState?.isReady === true;
+        }, frameNum);
+
+        if (!isReady) {
+          console.warn(`Frame ${frameNum} not fully ready after wait, capturing anyway`);
+        }
 
         // Capture screenshot as JPEG binary buffer
         const frame = await page.screenshot({
