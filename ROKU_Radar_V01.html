@@ -144,7 +144,7 @@
 
         // ===== Animation Control =====
         var animationFrameCount = 6;
-        var frameLoadTime = 3500;  // 3.5 seconds per frame - gives tiles time to load
+        var frameLoadTime = 4000;  // 4 seconds per frame - gives tiles time to load
         var frameLoadTimer = null;
 
         function startAnimation() {
@@ -165,10 +165,10 @@
                 }
             }, frameLoadTime);
 
-            // Fallback: signal ready after 25 seconds
+            // Fallback: signal ready after 30 seconds
             setTimeout(function() {
                 document.documentElement.setAttribute('data-page-ready', 'true');
-            }, 25000);
+            }, 30000);
         }
     </script>
 </body>
