@@ -107,13 +107,16 @@
 
       let radarLayerLoaded = false;
 
-      if (radarData && radarData.radar && radarData.radar.nowcast) {
-        const frames = radarData.radar.nowcast;
+      if (radarData && radarData.radar) {
+        // Try nowcast first, fallback to past data if available
+        const frames = radarData.radar.nowcast && radarData.radar.nowcast.length > 0
+          ? radarData.radar.nowcast
+          : (radarData.radar.past || []);
 
         if (frames.length > 0) {
           // Use most recent radar frame
           const latestFrame = frames[0];
-          const tileUrl = `${latestFrame.path}/{z}/{x}/{y}/8`;
+          const tileUrl = `${radarData.host}${latestFrame.path}/{z}/{x}/{y}/8`;
 
           // Add radar overlay
           const radarLayer = L.tileLayer(tileUrl, {
