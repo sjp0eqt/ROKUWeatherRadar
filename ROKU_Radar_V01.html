@@ -1,93 +1,128 @@
 <!DOCTYPE html>
-<html lang="en">
+<html>
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Weather Radar Map</title>
-
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
-  <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { font-family: Arial, sans-serif; background: #000; overflow: hidden; }
-    #map { width: 100%; height: 100vh; }
-  </style>
+    <title>ROKU Weather Radar Map</title>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport">
+    <link href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" rel="stylesheet"/>
+    <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+    <style>
+        body { margin: 0; padding: 0; }
+        #mapid { position: absolute; top: 0; left: 0; bottom: 0; right: 0; }
+    </style>
 </head>
 <body>
-  <div id="map"></div>
+    <div id="mapid"></div>
 
-  <script>
-    // Parse parameters
-    const params = new URLSearchParams(window.location.search);
-    const lat = parseFloat(params.get('Lat')) || 40.7128;
-    const lon = parseFloat(params.get('Lon')) || -74.0060;
-    const zoom = parseInt(params.get('Zoom')) || 7;
-
-    // Fetch Rainviewer data
-    async function init() {
-      const map = L.map('map').setView([lat, lon], zoom);
-
-      // Base layer
-      const baseLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap',
-        maxZoom: 19
-      }).addTo(map);
-
-      // Fetch radar
-      try {
-        const response = await fetch('https://api.rainviewer.com/public/weather-maps.json');
-        const radarData = await response.json();
-
-        if (radarData.radar && radarData.radar.nowcast && radarData.radar.nowcast.length > 0) {
-          const frame = radarData.radar.nowcast[0];
-          const radarUrl = `${radarData.host}${frame.path}/{z}/{x}/{y}/8`;
-
-          // Add radar with FULL OPACITY (not 0.7)
-          const radarLayer = L.tileLayer(radarUrl, {
-            attribution: '&copy; Rainviewer',
-            maxZoom: 18,
-            crossOrigin: 'anonymous',
-            opacity: 1.0  // Full opacity - make sure it's visible
-          }).addTo(map);
-
-          // Wait 20 seconds to let tiles load completely
-          setTimeout(() => {
-            map.invalidateSize();
-            document.documentElement.setAttribute('data-page-ready', 'true');
-          }, 20000);
-        } else {
-          // No nowcast, use past data
-          if (radarData.radar && radarData.radar.past && radarData.radar.past.length > 0) {
-            const frame = radarData.radar.past[0];
-            const radarUrl = `${radarData.host}${frame.path}/{z}/{x}/{y}/8`;
-
-            const radarLayer = L.tileLayer(radarUrl, {
-              attribution: '&copy; Rainviewer',
-              maxZoom: 18,
-              crossOrigin: 'anonymous',
-              opacity: 1.0
-            }).addTo(map);
-
-            setTimeout(() => {
-              map.invalidateSize();
-              document.documentElement.setAttribute('data-page-ready', 'true');
-            }, 20000);
-          } else {
-            setTimeout(() => {
-              document.documentElement.setAttribute('data-page-ready', 'true');
-            }, 3000);
-          }
+    <script>
+        // ===== Parse URL Parameters =====
+        function getParams() {
+            var idx = document.URL.indexOf('?');
+            var params = {};
+            if (idx != -1) {
+                var pairs = document.URL.substring(idx + 1).split('&');
+                for (var i = 0; i < pairs.length; i++) {
+                    var nameVal = pairs[i].split('=');
+                    params[nameVal[0]] = unescape(nameVal[1]);
+                }
+            }
+            return params;
         }
-      } catch (error) {
-        console.error('Radar error:', error);
-        setTimeout(() => {
-          document.documentElement.setAttribute('data-page-ready', 'true');
-        }, 3000);
-      }
-    }
 
-    init();
-  </script>
+        // Get parameters
+        var params = getParams();
+        var lat = parseFloat(params["Lat"]) || 40.7128;
+        var lon = parseFloat(params["Lon"]) || -74.0060;
+        var zoom = parseInt(params["Zoom"]) || 7;
+        var colorScheme = parseInt(params["Colors"]) || 4;
+
+        // ===== Initialize Map =====
+        var map = L.map('mapid').setView([lat, lon], zoom);
+
+        // Add base layer
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {}).addTo(map);
+
+        // ===== Rainviewer Data =====
+        var apiData = {};
+        var radarLayer = null;
+
+        // Fetch Rainviewer API
+        var apiRequest = new XMLHttpRequest();
+        apiRequest.open("GET", "https://api.rainviewer.com/public/weather-maps.json", true);
+        apiRequest.onload = function(e) {
+            apiData = JSON.parse(apiRequest.response);
+            addRadar();
+        };
+        apiRequest.send();
+
+        // ===== Add Radar Overlay =====
+        function addRadar() {
+            if (!apiData || !apiData.radar) {
+                // No radar data, signal ready with just base map
+                setTimeout(() => {
+                    document.documentElement.setAttribute('data-page-ready', 'true');
+                }, 2000);
+                return;
+            }
+
+            // Use nowcast if available, otherwise use past
+            var frames = (apiData.radar.nowcast && apiData.radar.nowcast.length > 0)
+                ? apiData.radar.nowcast
+                : (apiData.radar.past || []);
+
+            if (frames.length === 0) {
+                // No frames available
+                setTimeout(() => {
+                    document.documentElement.setAttribute('data-page-ready', 'true');
+                }, 2000);
+                return;
+            }
+
+            // Use most recent frame
+            var frame = frames[0];
+
+            // ===== CORRECT TILE URL FORMAT =====
+            // Format: host + path + tileSize + /{z}/{x}/{y}/ + colorScheme + / + smooth_snow + .png
+            var tileUrl = apiData.host + frame.path + '/256/{z}/{x}/{y}/' + colorScheme + '/1_0.png';
+
+            // Create tile layer
+            radarLayer = new L.TileLayer(tileUrl, {
+                tileSize: 256,
+                opacity: 0.01,  // Start transparent
+                zIndex: frame.time
+            });
+
+            // Track loading
+            var tilesLoading = 0;
+            var tilesLoaded = 0;
+
+            radarLayer.on('loading', function() {
+                tilesLoading++;
+            });
+
+            radarLayer.on('load', function() {
+                tilesLoaded++;
+                // When tiles finish loading, set to full opacity
+                if (tilesLoading <= tilesLoaded && radarLayer) {
+                    radarLayer.setOpacity(1.0);
+                    // Signal ready after small delay
+                    setTimeout(() => {
+                        document.documentElement.setAttribute('data-page-ready', 'true');
+                    }, 500);
+                }
+            });
+
+            // Add to map
+            map.addLayer(radarLayer);
+
+            // Fallback: signal ready after 15 seconds if tiles haven't loaded
+            setTimeout(() => {
+                if (radarLayer) {
+                    radarLayer.setOpacity(1.0);
+                }
+                document.documentElement.setAttribute('data-page-ready', 'true');
+            }, 15000);
+        }
+    </script>
 </body>
 </html>
