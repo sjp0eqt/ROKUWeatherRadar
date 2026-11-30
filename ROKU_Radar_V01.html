@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
   <!-- ===== Purpose ===== -->
-  <!-- ROKU Weather Radar Map - OpenStreetMap + Rainviewer Overlay -->
-  <!-- This page is loaded by Rendertron's /spritesheet/ endpoint -->
-  <!-- Rendertron will capture 6 sequential screenshots as it loads -->
-  <!-- Screenshots are stitched into PNG spritesheet for ROKU animation -->
+  <!-- ROKU Weather Radar Spritesheet Generator -->
+  <!-- Loads OpenStreetMap tiles centered on specified lat/lon -->
+  <!-- Renders quickly so Puppeteer can capture 6 sequential frames -->
+  <!-- Frames stitched into PNG spritesheet for ROKU animation -->
 
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ROKU Weather Radar</title>
+  <title>ROKU Radar Map</title>
 
   <!-- ===== Leaflet.js (OpenStreetMap Library) ===== -->
   <!-- Lightweight mapping library for displaying OSM tiles -->
@@ -17,16 +17,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
-  <!-- ===== Rainviewer Leaflet Plugin ===== -->
-  <!-- Official Rainviewer library for Leaflet maps -->
-  <!-- Provides weather radar overlay layer with animation support -->
-  <link rel="stylesheet" href="https://unpkg.com/@rainviewer/rainviewer-maps@1.1.4/dist/rainviewer-maps.css" />
-  <script src="https://unpkg.com/@rainviewer/rainviewer-maps@1.1.4/dist/rainviewer-maps.js"></script>
-
   <style>
-    /* ===== CSS Styles ===== */
-    /* Minimal styling - focus on map display, no UI clutter */
-
     * {
       margin: 0;
       padding: 0;
@@ -34,12 +25,11 @@
     }
 
     body {
-      font-family: system-ui, -apple-system, sans-serif;
+      font-family: Arial, sans-serif;
       background: #000;
       overflow: hidden;
     }
 
-    /* Map container - full viewport, no scrollbars */
     #map {
       position: absolute;
       top: 0;
@@ -48,15 +38,13 @@
       height: 100%;
     }
 
-    /* Status text for debugging (hidden by default) */
     #status {
-      display: none;
       position: absolute;
       bottom: 10px;
       left: 10px;
-      background: rgba(0, 0, 0, 0.7);
+      background: rgba(0, 0, 0, 0.8);
       color: #fff;
-      padding: 10px;
+      padding: 10px 15px;
       border-radius: 4px;
       font-size: 12px;
       z-index: 1000;
@@ -64,11 +52,8 @@
   </style>
 </head>
 <body>
-  <!-- Map container: Leaflet will inject map into this div -->
   <div id="map"></div>
-
-  <!-- Status display (for debugging) -->
-  <div id="status">Loading map...</div>
+  <div id="status">Initializing...</div>
 
   <script>
     // ===== Query Parameter Parser =====
@@ -87,123 +72,83 @@
         // Zoom level 1-19 (default: 7, shows ~1-2 state region)
         zoom: parseInt(params.get('Zoom')) || 7,
 
-        // Rainviewer color scheme (default: 4)
-        // Options: 1 (purple-green), 2 (blue-green), 3 (black-green), 4 (blue-red), etc.
+        // Colors parameter (for future rainviewer integration)
         colors: parseInt(params.get('Colors')) || 4,
 
-        // Station/data number (future use, can be ignored for MVP)
+        // Station/data number (future use)
         stationNumber: params.get('StationNumber') || 'default'
       };
     }
 
-    // ===== Rainviewer Data Fetcher =====
-    // Fetch weather maps metadata from Rainviewer API
-    // Returns array of available radar frames with timestamps
-    async function fetchRainviewerData() {
-      try {
-        const response = await fetch('https://api.rainviewer.com/public/weather-maps.json');
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return await response.json();
-      } catch (error) {
-        console.error('Rainviewer fetch failed:', error);
-        return { radar: { nowcast: [] } };
-      }
-    }
-
-    // ===== Main Initialization =====
-    // Set up map, load tiles, add weather radar overlay
+    // ===== Initialize Map =====
+    // Create Leaflet map with OpenStreetMap tiles
+    // Optimized for fast rendering in headless Chrome
     async function initializeMap() {
       const params = parseQueryParams();
       const statusEl = document.getElementById('status');
 
-      // Update status message
-      statusEl.textContent = 'Initializing map...';
+      statusEl.textContent = `Creating map at ${params.lat}, ${params.lon}, zoom ${params.zoom}...`;
 
-      // Create Leaflet map instance
-      // Center: specified lat/lon, Zoom: specified level
+      // Create map centered on specified coordinates
       const map = L.map('map').setView([params.lat, params.lon], params.zoom);
 
-      // Add OpenStreetMap tile layer (free, widely available)
-      // Using standard OSM tiles; can be customized to other providers
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      // Add OpenStreetMap tiles
+      // Using direct HTTPS CDN for reliability
+      const tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap contributors',
         maxZoom: 19,
-        crossOrigin: 'anonymous'  // Required for image processing
-      }).addTo(map);
-
-      statusEl.textContent = 'Loading weather data...';
-
-      // Fetch rainviewer weather radar data
-      const weatherData = await fetchRainviewerData();
-
-      // Extract nowcast frames (most recent radar data)
-      const nowcastFrames = weatherData.radar?.nowcast || [];
-
-      if (nowcastFrames.length > 0) {
-        // Add Rainviewer layer for each available frame
-        // This creates animated radar overlay
-        for (let i = 0; i < Math.min(nowcastFrames.length, 6); i++) {
-          const frame = nowcastFrames[i];
-
-          // Build Rainviewer tile URL for this frame
-          const tileUrl = `${frame.path}/{z}/{x}/{y}/8`;
-
-          // Create Leaflet layer for this radar frame
-          const radarLayer = L.tileLayer(tileUrl, {
-            attribution: '&copy; Rainviewer',
-            maxZoom: 18,
-            crossOrigin: 'anonymous',
-            opacity: 0.7,  // Semi-transparent so map shows through
-            tms: false
-          });
-
-          // Store frame reference on layer (for later access if needed)
-          radarLayer.frameTime = frame.time;
-
-          // Add to map (initially visible)
-          if (i === nowcastFrames.length - 1) {
-            radarLayer.addTo(map);
-          }
-        }
-      }
-
-      // Update status: map ready
-      statusEl.textContent = `Map ready. Lat: ${params.lat}, Lon: ${params.lon}, Zoom: ${params.zoom}`;
-
-      // ===== Page Ready Signal =====
-      // Wait for map tiles to actually load before signaling ready
-      // Leaflet fires tilelayer:load when all visible tiles are loaded
-      let tilesLoaded = false;
-
-      map.on('layeradd', () => {
-        // A layer was added, check if tiles are loading
-        const tilelayers = Object.values(map._layers).filter(l => l instanceof L.TileLayer);
-        if (tilelayers.length > 0) {
-          tilelayers[0].on('loading', () => {
-            statusEl.textContent = 'Loading tiles...';
-          });
-          tilelayers[0].on('load', () => {
-            tilesLoaded = true;
-            statusEl.textContent = 'Tiles loaded!';
-          });
-        }
+        crossOrigin: 'anonymous',
+        minZoom: 1
       });
 
-      // Set a longer timeout to allow tiles to load
-      // Most tiles load within 3-5 seconds
-      setTimeout(() => {
-        // Trigger map resize (sometimes needed after dynamic content load)
-        map.invalidateSize();
+      // Track tile loading progress
+      let tilesLoaded = false;
 
-        // Add "ready" marker to page for Rendertron to detect
-        document.documentElement.setAttribute('data-page-ready', 'true');
+      tileLayer.on('loading', () => {
+        statusEl.textContent = 'Loading map tiles...';
+      });
 
-        statusEl.textContent = 'Page ready. Capturing screenshots...';
-      }, 5000); // Increased from 1000 to 5000ms
+      tileLayer.on('load', () => {
+        tilesLoaded = true;
+        statusEl.textContent = 'Map tiles loaded!';
+      });
+
+      // Add tile layer to map
+      tileLayer.addTo(map);
+
+      // ===== Page Ready Signal =====
+      // Wait for map tiles to load before signaling Rendertron to capture
+      // Maximum wait time: 10 seconds (tiles should load faster)
+      const startTime = Date.now();
+      const maxWaitTime = 10000;
+
+      const readyCheck = setInterval(() => {
+        const elapsed = Date.now() - startTime;
+        statusEl.textContent = `Loading tiles... (${Math.round(elapsed / 1000)}s)`;
+
+        // Signal ready when: tiles loaded OR max wait time reached
+        if (tilesLoaded || elapsed > maxWaitTime) {
+          clearInterval(readyCheck);
+
+          // Small delay to ensure rendering complete
+          setTimeout(() => {
+            // Trigger map resize (sometimes needed after dynamic content load)
+            map.invalidateSize();
+
+            // Signal Rendertron that page is ready to capture
+            document.documentElement.setAttribute('data-page-ready', 'true');
+
+            if (tilesLoaded) {
+              statusEl.textContent = 'Ready! Capturing spritesheet...';
+            } else {
+              statusEl.textContent = 'Timeout - capturing anyway...';
+            }
+          }, 500);
+        }
+      }, 100);
     }
 
-    // Start initialization when page loads
-    // Ensures DOM is ready before accessing elements
+    // Start initialization when DOM is ready
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', initializeMap);
     } else {
