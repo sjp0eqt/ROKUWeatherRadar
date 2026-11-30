@@ -5,38 +5,98 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Weather Radar Map</title>
 
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { font-family: Arial, sans-serif; background: #000; overflow: hidden; }
-    #map { width: 100%; height: 100vh; }
+    #map { width: 100%; height: 100vh; background: #000; }
+    #map img { width: 100%; height: 100%; object-fit: cover; }
   </style>
 </head>
 <body>
   <div id="map"></div>
 
   <script>
-    // Parse query parameters
+    // ===== Parse Parameters =====
     const params = new URLSearchParams(window.location.search);
     const lat = parseFloat(params.get('Lat')) || 40.7128;
     const lon = parseFloat(params.get('Lon')) || -74.0060;
     const zoom = parseInt(params.get('Zoom')) || 7;
+    const width = parseInt(params.get('width')) || 1024;
+    const height = parseInt(params.get('height')) || 768;
+    const colors = params.get('Colors') || '4';
 
-    // Create map
-    const map = L.map('map').setView([lat, lon], zoom);
+    // ===== Fetch Rainviewer Data =====
+    async function loadRadar() {
+      try {
+        // Fetch current radar data
+        const radarResponse = await fetch('https://api.rainviewer.com/public/weather-maps.json');
+        const radarData = await radarResponse.json();
 
-    // Add OpenStreetMap tiles
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
-      maxZoom: 19
-    }).addTo(map);
+        // Get latest radar frame (use nowcast or past)
+        let radarPath = null;
+        if (radarData.radar && radarData.radar.nowcast && radarData.radar.nowcast.length > 0) {
+          radarPath = radarData.radar.nowcast[0].path;
+        } else if (radarData.radar && radarData.radar.past && radarData.radar.past.length > 0) {
+          radarPath = radarData.radar.past[0].path;
+        }
 
-    // Signal page is ready when DOM loads
-    setTimeout(() => {
-      document.documentElement.setAttribute('data-page-ready', 'true');
-    }, 2000);
+        if (radarPath) {
+          // Build Rainviewer static map URL with radar overlay
+          // Format: https://tilecache.rainviewer.com/staticmap/RADAR_PATH/WIDTH/HEIGHT/LAT/LON/ZOOM/colorScheme
+          const radarUrl = `${radarData.host}${radarPath}/${width}/${height}/${lat}/${lon}/${zoom}/1`;
+
+          // Create image element
+          const mapDiv = document.getElementById('map');
+          const img = document.createElement('img');
+          img.src = radarUrl;
+          img.onload = () => {
+            // Image loaded successfully
+            console.log('Radar image loaded');
+            document.documentElement.setAttribute('data-page-ready', 'true');
+          };
+          img.onerror = () => {
+            // Fallback to base map if radar fails
+            console.log('Radar failed, loading base map');
+            loadBaseMap();
+          };
+          mapDiv.appendChild(img);
+        } else {
+          loadBaseMap();
+        }
+      } catch (error) {
+        console.error('Radar fetch error:', error);
+        loadBaseMap();
+      }
+    }
+
+    // ===== Fallback: Base Map Only =====
+    function loadBaseMap() {
+      const mapDiv = document.getElementById('map');
+      // Leaflet fallback
+      const script = document.createElement('script');
+      script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+      script.onload = () => {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+        document.head.appendChild(link);
+
+        mapDiv.innerHTML = '<div id="leaflet-map" style="width:100%;height:100%;"></div>';
+        const map = L.map('leaflet-map').setView([lat, lon], zoom);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '&copy; OpenStreetMap',
+          maxZoom: 19
+        }).addTo(map);
+
+        setTimeout(() => {
+          document.documentElement.setAttribute('data-page-ready', 'true');
+        }, 2000);
+      };
+      document.head.appendChild(script);
+    }
+
+    // ===== Initialize =====
+    loadRadar();
   </script>
 </body>
 </html>
