@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>ROKU Weather Radar Map</title>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport">
+    <link href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" rel="stylesheet"/>
+    <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+    <style>
+        body { margin: 0; padding: 0; font-family: Arial, sans-serif; }
+        #mapid { position: absolute; top: 0; left: 0; bottom: 0; right: 0; }
+        #timestamp {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            color: #fff;
+            padding: 10px 15px;
+            border-radius: 4px;
+            font-size: 14px;
+            z-index: 1000;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div id="mapid"></div>
+    <div id="timestamp">Loading...</div>
+
+    <script>
+        // ===== Parse URL Parameters =====
+        function getParams() {
+            var idx = document.URL.indexOf('?');
+            var params = {};
+            if (idx != -1) {
+                var pairs = document.URL.substring(idx + 1).split('&');
+                for (var i = 0; i < pairs.length; i++) {
+                    var nameVal = pairs[i].split('=');
+                    params[nameVal[0]] = unescape(nameVal[1]);
+                }
+            }
+            return params;
+        }
+
+        // Get parameters
+        var params = getParams();
+        var lat = parseFloat(params["Lat"]) || 40.7128;
+        var lon = parseFloat(params["Lon"]) || -74.0060;
+        var zoom = parseInt(params["Zoom"]) || 7;
+        var colorScheme = parseInt(params["Colors"]) || 4;
+
+        // ===== Initialize Map =====
+        var map = L.map('mapid').setView([lat, lon], zoom);
+
+        // Add base layer
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {}).addTo(map);
+
+        // ===== Rainviewer Data =====
+        var apiData = {};
+        var allFrames = [];
+        var radarLayers = {};
+        var currentFrameIndex = 0;
+        var timestampEl = document.getElementById('timestamp');
+
+        // Global state for renderer to check
+        window.spriteFrameState = {
+            frameIndex: -1,
+            frameTime: 0,
+            isReady: false
+        };
+
+        // Fetch Rainviewer API
+        var apiRequest = new XMLHttpRequest();
+        apiRequest.open("GET", "https://api.rainviewer.com/public/weather-maps.json", true);
+        apiRequest.onload = function(e) {
+            apiData = JSON.parse(apiRequest.response);
+
+            // Combine frames: nowcast first, then past
+            if (apiData.radar && apiData.radar.nowcast) {
+                allFrames = allFrames.concat(apiData.radar.nowcast);
+            }
+            if (apiData.radar && apiData.radar.past) {
+                allFrames = allFrames.concat(apiData.radar.past);
+            }
+
+            if (allFrames.length > 0) {
+                startAnimation();
+            }
+        };
+        apiRequest.send();
+
+        // ===== Format Timestamp =====
+        function formatTime(unixTime) {
+            var date = new Date(unixTime * 1000);
+            var hours = String(date.getHours()).padStart(2, '0');
+            var mins = String(date.getMinutes()).padStart(2, '0');
+            return hours + ':' + mins;
+        }
+
+        // ===== Show Specific Frame =====
+        function showFrame(frameIndexParam) {
+            // Capture frameIndex to avoid closure issues
+            // This ensures callbacks use the correct frame number
+            var capturedFrameIndex = frameIndexParam;
+
+            // Mark as not ready - will be set to ready when tiles load
+            window.spriteFrameState.isReady = false;
+            window.spriteFrameState.frameIndex = capturedFrameIndex + 1;
+
+            // Skip frame 0 (empty most recent), use frames 1-6
+            var actualIndex = capturedFrameIndex + 1;
+            if (actualIndex >= allFrames.length) {
+                actualIndex = allFrames.length - 1;
+            }
+
+            var frame = allFrames[actualIndex];
+            var frameKey = frame.path;
+
+            // Remove ALL existing radar layers before adding new one
+            Object.keys(radarLayers).forEach(function(key) {
+                if (radarLayers[key] && map.hasLayer(radarLayers[key])) {
+                    map.removeLayer(radarLayers[key]);
+                }
+            });
+
+            // Create layer if doesn't exist
+            if (!radarLayers[frameKey]) {
+                var tileUrl = apiData.host + frame.path + '/256/{z}/{x}/{y}/' + colorScheme + '/1_0.png';
+                var newLayer = new L.TileLayer(tileUrl, {
+                    tileSize: 256,
+                    opacity: 0.1,
+                    zIndex: frame.time
+                });
+
+                // Create closure to capture correct frame index and layer
+                (function(layerToSetup, frameNum) {
+                    var tilesLoaded = 0;
+
+                    // Listen for tiles loading
+                    layerToSetup.on('loading', function() {
+                        tilesLoaded = 0;
+                    });
+
+                    layerToSetup.on('tileload', function() {
+                        tilesLoaded++;
+                        // After at least 4 tiles load, mark frame as ready
+                        if (tilesLoaded >= 4 && layerToSetup && map.hasLayer(layerToSetup)) {
+                            window.spriteFrameState.isReady = true;
+                            layerToSetup.setOpacity(1.0);
+                            console.log('FRAME_READY_' + frameNum);
+                        }
+                    });
+
+                    // Fallback: mark ready after 3 seconds
+                    setTimeout(function() {
+                        if (layerToSetup && map.hasLayer(layerToSetup)) {
+                            window.spriteFrameState.isReady = true;
+                            layerToSetup.setOpacity(1.0);
+                            console.log('FRAME_READY_' + frameNum);
+                        }
+                    }, 3000);
+                })(newLayer, capturedFrameIndex + 1);
+
+                radarLayers[frameKey] = newLayer;
+            }
+
+            // Add and show new layer
+            map.addLayer(radarLayers[frameKey]);
+
+            // Update timestamp display with frame number and time
+            window.spriteFrameState.frameTime = frame.time;
+            timestampEl.innerHTML = 'Frame ' + (capturedFrameIndex + 1) + ': ' + formatTime(frame.time);
+        }
+
+        // ===== Animation Control =====
+        var animationFrameCount = 6;
+        var frameLoadTimer = null;
+        var animationStarted = false;
+
+        function startAnimation() {
+            if (animationStarted) return;
+            animationStarted = true;
+
+            // Show first frame immediately
+            currentFrameIndex = 0;
+            showFrame(currentFrameIndex);
+
+            // Queue up remaining frames with delay between each
+            // This allows time for tiles to load
+            frameLoadTimer = setInterval(function() {
+                currentFrameIndex++;
+                if (currentFrameIndex < animationFrameCount) {
+                    showFrame(currentFrameIndex);
+                } else {
+                    // All 6 frames shown, signal ready
+                    clearInterval(frameLoadTimer);
+                    setTimeout(function() {
+                        document.documentElement.setAttribute('data-page-ready', 'true');
+                        console.log('PAGE_READY');
+                    }, 1000);
+                }
+            }, 4000);  // Queue frame switch every 4 seconds (must be > 3s timeout below)
+
+            // Fallback: signal ready after 40 seconds
+            setTimeout(function() {
+                document.documentElement.setAttribute('data-page-ready', 'true');
+                console.log('PAGE_READY_TIMEOUT');
+            }, 40000);
+        }
+    </script>
+</body>
+</html>

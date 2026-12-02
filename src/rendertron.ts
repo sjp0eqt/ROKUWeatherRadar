@@ -71,20 +71,15 @@ export class Rendertron {
         ctx, 'index.html', { root: path.resolve(__dirname, '../src') });
     }));
 
-    // ===== Route: GET /public/:file (Static Files) =====
-    // Serves static files from public/ directory (e.g., ROKU_Radar_V01.html)
-    // These files are part of the spritesheet service (HTML templates, assets)
-    // Cache control: 1 hour for static assets (radar data updates hourly)
-    this.app.use(route.get('/public/:file(.*)', async (ctx: Koa.Context) => {
-      try {
-        await koaSend(ctx, ctx.params.file, {
-          root: path.resolve(__dirname, '../public'),
-          maxAge: 3600000  // 1 hour cache for static assets
-        });
-      } catch (error) {
-        ctx.status = 404;
-        ctx.body = 'File not found';
-      }
+    // ===== Route: GET /public/ROKU_Radar_V01.html (ROKU Weather Radar HTML) =====
+    // Serves ROKU_Radar_V01.html from src/ directory
+    // This HTML file is used to generate weather radar spritesheets
+    // Loaded by /spritesheet endpoint to capture 6 radar frame screenshots
+    this.app.use(route.get('/public/ROKU_Radar_V01.html', async (ctx: Koa.Context) => {
+      await koaSend(ctx, 'ROKU_Radar_V01.html', {
+        root: path.resolve(__dirname, '../src'),
+        maxAge: 3600000  // 1 hour cache (radar data updates ~hourly)
+      });
     }));
 
     // ===== Route: GET /_ah/health (Health Check) =====
