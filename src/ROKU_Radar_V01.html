@@ -89,12 +89,12 @@
         };
         apiRequest.send();
 
-        // ===== Format Timestamp =====
+        // ===== Format Timestamp (GMT) =====
         function formatTime(unixTime) {
             var date = new Date(unixTime * 1000);
-            var hours = String(date.getHours()).padStart(2, '0');
-            var mins = String(date.getMinutes()).padStart(2, '0');
-            return hours + ':' + mins;
+            var hours = String(date.getUTCHours()).padStart(2, '0');
+            var mins = String(date.getUTCMinutes()).padStart(2, '0');
+            return hours + ':' + mins + ' GMT';
         }
 
         // ===== Show Specific Frame =====
@@ -168,9 +168,9 @@
             // Add and show new layer
             map.addLayer(radarLayers[frameKey]);
 
-            // Update timestamp display with frame number and time
+            // Update timestamp display with radar data time
             window.spriteFrameState.frameTime = frame.time;
-            timestampEl.innerHTML = 'Frame ' + (capturedFrameIndex + 1) + ': ' + formatTime(frame.time);
+            timestampEl.innerHTML = formatTime(frame.time);
         }
 
         // ===== Animation Control =====
