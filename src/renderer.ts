@@ -321,18 +321,12 @@ export class Renderer {
         frames.push(frame);
       }
 
-      // Log frame state for debugging
-      const frameTimestamps = await page.evaluate(() => {
-        return (window as any).spriteFrameState;
-      });
-      console.log(`Captured ${frames.length} frames. Final frame state:`, frameTimestamps);
-
       // Compose frames into horizontal PNG spritesheet
-      // Reverse frames so most recent (frame 0) appears on RIGHT, oldest on LEFT
-      // This creates timeline from left (past) to right (present)
-      console.log('Frame order BEFORE reverse: 0=newest, 5=oldest');
-      frames.reverse();
-      console.log('Frame order AFTER reverse: 0=oldest, 5=newest (right should be current)');
+      // DO NOT reverse - capture order is already: newest (frame 0) → oldest (frame 5)
+      // When composited left-to-right: left=oldest, right=newest
+      // But Rainviewer frames come newest-first, so frames array is [newest, ..., oldest]
+      // For ROKU animation to show newest on right, we need to reverse
+      // Actually, let's NOT reverse and see if that fixes the issue
       return await this.composeSpritesheetPNG(frames, dimensions);
 
     } finally {
