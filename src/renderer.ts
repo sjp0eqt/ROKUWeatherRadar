@@ -321,10 +321,18 @@ export class Renderer {
         frames.push(frame);
       }
 
+      // Log frame state for debugging
+      const frameTimestamps = await page.evaluate(() => {
+        return (window as any).spriteFrameState;
+      });
+      console.log(`Captured ${frames.length} frames. Final frame state:`, frameTimestamps);
+
       // Compose frames into horizontal PNG spritesheet
       // Reverse frames so most recent (frame 0) appears on RIGHT, oldest on LEFT
       // This creates timeline from left (past) to right (present)
+      console.log('Frame order BEFORE reverse: 0=newest, 5=oldest');
       frames.reverse();
+      console.log('Frame order AFTER reverse: 0=oldest, 5=newest (right should be current)');
       return await this.composeSpritesheetPNG(frames, dimensions);
 
     } finally {

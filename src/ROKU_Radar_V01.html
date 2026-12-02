@@ -170,6 +170,8 @@
 
             // Update timestamp display with radar data time
             window.spriteFrameState.frameTime = frame.time;
+            window.spriteFrameState.frameAPIIndex = actualIndex;
+            console.log(`Showing frame ${capturedFrameIndex} (API index ${actualIndex}, time ${frame.time})`);
             timestampEl.innerHTML = formatTime(frame.time);
         }
 
