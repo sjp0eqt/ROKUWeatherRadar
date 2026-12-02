@@ -71,6 +71,22 @@ export class Rendertron {
         ctx, 'index.html', { root: path.resolve(__dirname, '../src') });
     }));
 
+    // ===== Route: GET /public/:file (Static Files) =====
+    // Serves static files from public/ directory (e.g., ROKU_Radar_V01.html)
+    // These files are part of the spritesheet service (HTML templates, assets)
+    // Cache control: 1 hour for static assets (radar data updates hourly)
+    this.app.use(route.get('/public/:file(.*)', async (ctx: Koa.Context) => {
+      try {
+        await koaSend(ctx, ctx.params.file, {
+          root: path.resolve(__dirname, '../public'),
+          maxAge: 3600000  // 1 hour cache for static assets
+        });
+      } catch (error) {
+        ctx.status = 404;
+        ctx.body = 'File not found';
+      }
+    }));
+
     // ===== Route: GET /_ah/health (Health Check) =====
     // Simple health check for load balancers / orchestration systems
     // Response: 'OK' with 200 status
