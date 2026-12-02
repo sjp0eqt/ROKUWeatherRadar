@@ -83,6 +83,16 @@
                 allFrames = allFrames.concat(apiData.radar.past);
             }
 
+            // Log frame timestamps to diagnose data freshness
+            if (allFrames.length > 0) {
+                var now = Math.floor(Date.now() / 1000);
+                var frame0Time = allFrames[0].time;
+                var delaySeconds = now - frame0Time;
+                var delayHours = (delaySeconds / 3600).toFixed(2);
+                console.log(`Rainviewer: Most recent frame is ${delaySeconds}s (${delayHours} hours) old`);
+                console.log(`Frame times (UTC): [${allFrames.slice(0, 6).map(f => new Date(f.time * 1000).toUTCString()).join(', ')}]`);
+            }
+
             if (allFrames.length > 0) {
                 startAnimation();
             }
