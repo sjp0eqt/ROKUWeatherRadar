@@ -322,7 +322,9 @@ export class Renderer {
       }
 
       // Compose frames into horizontal PNG spritesheet
-      // Returns PNG buffer ready for browser delivery
+      // Reverse frames so most recent (frame 0) appears on RIGHT, oldest on LEFT
+      // This creates timeline from left (past) to right (present)
+      frames.reverse();
       return await this.composeSpritesheetPNG(frames, dimensions);
 
     } finally {
@@ -336,15 +338,12 @@ export class Renderer {
   // Purpose: Composite 6 JPEG frames into single PNG spritesheet
   // Returns: PNG image buffer (width*6 × height dimensions)
   //
-  // Frame layout (horizontal):
-  //   Frame 0: left=0,          top=0
-  //   Frame 1: left=width*1,    top=0
-  //   Frame 2: left=width*2,    top=0
-  //   Frame 3: left=width*3,    top=0
-  //   Frame 4: left=width*4,    top=0
-  //   Frame 5: left=width*5,    top=0
+  // Frame layout (horizontal, oldest→newest left to right):
+  //   Position 0 (left):   oldest frame (1 hour ago)
+  //   Position 1-4:        progressively newer frames
+  //   Position 5 (right):  most recent frame (now/current)
   //
-  // This matches ROKU texture atlas coordinates for animation playback
+  // Frames are reversed before compositing so timeline flows left→right (past→present)
   private async composeSpritesheetPNG(
     frames: Buffer[],
     dimensions: ViewportDimensions): Promise<Buffer> {
