@@ -107,8 +107,9 @@
             window.spriteFrameState.isReady = false;
             window.spriteFrameState.frameIndex = capturedFrameIndex + 1;
 
-            // Skip frame 0 (empty most recent), use frames 1-6
-            var actualIndex = capturedFrameIndex + 1;
+            // Use frames 0-5 (most recent to oldest)
+            // Frame 0 is the most current radar data
+            var actualIndex = capturedFrameIndex;
             if (actualIndex >= allFrames.length) {
                 actualIndex = allFrames.length - 1;
             }
